@@ -1,0 +1,664 @@
+<Window x:Class="RunaAI.Desktop.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:controls="clr-namespace:RunaAI.Desktop.Controls"
+        xmlns:vm="clr-namespace:RunaAI.Desktop.ViewModels"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
+        Title="RunaAI — Latvian speech to text"
+        Width="1180" Height="780" MinWidth="860" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Background}"
+        FontFamily="Segoe UI"
+        AllowDrop="True"
+        DragEnter="OnDragOver" DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop"
+        Closing="OnClosing">
+
+    <Window.InputBindings>
+        <KeyBinding Key="R" Modifiers="Control" Command="{Binding StartRecordingCommand}" />
+        <KeyBinding Key="O" Modifiers="Control" Command="{Binding ImportCommand}" />
+        <KeyBinding Key="F2" Command="{Binding StartRenameCommand}" />
+    </Window.InputBindings>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="350" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ================= Sidebar ================= -->
+        <Border Grid.Column="0" Background="{StaticResource SurfaceContainerLow}"
+                BorderBrush="{StaticResource CardBorder}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <!-- Header -->
+                <Grid DockPanel.Dock="Top" Margin="20,18,12,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="40" Height="40" CornerRadius="12" Background="{StaticResource Primary}">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE720;" FontSize="20" Foreground="White" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="RunaAI" FontSize="20" FontWeight="Bold" Foreground="{StaticResource OnSurface}" />
+                        <TextBlock Text="Offline Latvian speech to text" Style="{StaticResource SecondaryText}" FontSize="12" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Tag="&#xE713;"
+                            ToolTip="Settings" Click="OnSettingsClick" />
+                </Grid>
+
+                <!-- Search -->
+                <TextBox DockPanel.Dock="Top" Margin="16,8,16,8" Style="{StaticResource FieldTextBox}"
+                         Tag="Search recordings and transcripts"
+                         Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" />
+
+                <!-- Bulk actions -->
+                <Border DockPanel.Dock="Top" Margin="16,0,16,8" Padding="12,6" CornerRadius="12"
+                        Background="{StaticResource PrimaryContainer}"
+                        Visibility="{Binding IsMultiSelection, Converter={StaticResource BoolToVisibility}}">
+                    <DockPanel>
+                        <TextBlock Text="{Binding SelectionText}" VerticalAlignment="Center" FontWeight="SemiBold"
+                                   Foreground="{StaticResource OnPrimaryContainer}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource TextButton}" Tag="&#xE74D;" Content="Audio only" Padding="10,6"
+                                    ToolTip="Delete the audio files but keep the transcripts"
+                                    Command="{Binding DeleteSelectedAudioCommand}" />
+                            <Button Style="{StaticResource DangerTextButton}" Tag="&#xE74D;" Content="Delete" Padding="10,6"
+                                    ToolTip="Delete the selected recordings with their transcripts"
+                                    Command="{Binding DeleteSelectedRecordingsCommand}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Recorder panel -->
+                <Border DockPanel.Dock="Bottom" Background="{StaticResource Card}"
+                        BorderBrush="{StaticResource CardBorder}" BorderThickness="0,1,0,0" Padding="18,16">
+                    <Grid>
+                        <!-- Idle -->
+                        <Grid Visibility="{Binding IsRecorderIdle, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button Style="{StaticResource RecordButtonStyle}" Width="60" Height="60" Padding="0"
+                                    Tag="&#xE720;" FontSize="24" ToolTip="Start recording (Ctrl+R)"
+                                    Command="{Binding StartRecordingCommand}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Grid>
+                                            <Ellipse x:Name="Circle" Fill="{TemplateBinding Background}" />
+                                            <TextBlock Style="{StaticResource Icon}" Text="{TemplateBinding Tag}"
+                                                       FontSize="24" Foreground="White" />
+                                        </Grid>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <StackPanel Grid.Column="1" Margin="14,0,8,0" VerticalAlignment="Center">
+                                <TextBlock Text="New recording" Style="{StaticResource TitleText}" />
+                                <TextBlock Text="Speak Latvian, then save" Style="{StaticResource SecondaryText}" FontSize="12" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Style="{StaticResource OutlinedButton}" Tag="&#xE896;" Content="Import"
+                                    ToolTip="Import audio or video files (Ctrl+O). Only the audio of a video is kept. You can also drop files onto the window."
+                                    Command="{Binding ImportCommand}" />
+                        </Grid>
+
+                        <!-- Recording -->
+                        <StackPanel Visibility="{Binding IsRecording, Converter={StaticResource BoolToVisibility}}">
+                            <DockPanel>
+                                <Ellipse Width="12" Height="12" Fill="{StaticResource RecordRed}" VerticalAlignment="Center">
+                                    <Ellipse.Triggers>
+                                        <EventTrigger RoutedEvent="Loaded">
+                                            <BeginStoryboard>
+                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.2" Duration="0:0:0.7" />
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </EventTrigger>
+                                    </Ellipse.Triggers>
+                                </Ellipse>
+                                <TextBlock Text="Recording" Margin="8,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{StaticResource RecordRed}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding RecordingTimeText}" HorizontalAlignment="Right"
+                                           FontSize="30" FontWeight="Light" Foreground="{StaticResource OnSurface}"
+                                           FontFamily="Segoe UI Variable Display, Segoe UI" />
+                            </DockPanel>
+                            <ProgressBar Style="{StaticResource SlimProgress}" Margin="0,8,0,14"
+                                         Foreground="{StaticResource RecordRed}" Value="{Binding InputLevel, Mode=OneWay}"
+                                         ToolTip="Microphone level" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button Style="{StaticResource OutlinedButton}" Tag="&#xE711;" Content="Discard"
+                                        HorizontalAlignment="Stretch" Command="{Binding DiscardRecordingCommand}" />
+                                <Button Grid.Column="2" Style="{StaticResource RecordButtonStyle}" Tag="&#xE71A;"
+                                        Content="Stop &amp; save" HorizontalAlignment="Stretch"
+                                        Command="{Binding StopRecordingCommand}" />
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- Saving / importing -->
+                        <DockPanel Visibility="{Binding IsSaving, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Cancel"
+                                    Command="{Binding CancelImportCommand}" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding SavingText}" Style="{StaticResource TitleText}" FontSize="14" />
+                                <ProgressBar Style="{StaticResource SlimProgress}" Margin="0,8,12,0" IsIndeterminate="True" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Recording list -->
+                <Grid>
+                    <ListBox x:Name="RecordingList"
+                             ItemsSource="{Binding RecordingsView}"
+                             SelectedItem="{Binding SelectedRecording, Mode=TwoWay}"
+                             SelectionMode="Extended"
+                             SelectionChanged="OnListSelectionChanged"
+                             Background="Transparent" BorderThickness="0" Padding="0,0,0,8"
+                             ItemContainerStyle="{StaticResource RecordingListItem}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListBox.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Delete audio only" Command="{Binding DeleteSelectedAudioCommand}" />
+                                <MenuItem Header="Delete recordings" Command="{Binding DeleteSelectedRecordingsCommand}" />
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:RecordingItemViewModel}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Margin="8,0,0,0"
+                                                   Style="{StaticResource SecondaryText}" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource OnSurface}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding DateText}" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding Preview}" Style="{StaticResource SecondaryText}" Margin="0,6,0,0"
+                                               MaxHeight="36" TextTrimming="WordEllipsis"
+                                               Visibility="{Binding HasTranscript, Converter={StaticResource BoolToVisibility}}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Border x:Name="StatusChip" Style="{StaticResource Chip}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock x:Name="StatusIcon" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                                           VerticalAlignment="Center" Margin="0,0,5,0" Text="&#xE823;" />
+                                                <TextBlock x:Name="StatusText" Text="Not transcribed" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource Chip}" Margin="6,0,0,0"
+                                                Visibility="{Binding HasAudio, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                                            <TextBlock Text="No audio" />
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Status}" Value="Transcribed">
+                                        <Setter TargetName="StatusChip" Property="Background" Value="{StaticResource SuccessContainer}" />
+                                        <Setter TargetName="StatusChip" Property="TextElement.Foreground" Value="{StaticResource OnSuccessContainer}" />
+                                        <Setter TargetName="StatusIcon" Property="Text" Value="&#xE8FB;" />
+                                        <Setter TargetName="StatusText" Property="Text" Value="Transcribed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="Transcribing">
+                                        <Setter TargetName="StatusChip" Property="Background" Value="{StaticResource TertiaryContainer}" />
+                                        <Setter TargetName="StatusChip" Property="TextElement.Foreground" Value="{StaticResource OnTertiaryContainer}" />
+                                        <Setter TargetName="StatusIcon" Property="Text" Value="&#xE895;" />
+                                        <Setter TargetName="StatusText" Property="Text" Value="{Binding ProgressText, StringFormat='Transcribing {0}'}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="Failed">
+                                        <Setter TargetName="StatusChip" Property="Background" Value="{StaticResource ErrorContainer}" />
+                                        <Setter TargetName="StatusChip" Property="TextElement.Foreground" Value="{StaticResource OnErrorContainer}" />
+                                        <Setter TargetName="StatusIcon" Property="Text" Value="&#xE783;" />
+                                        <Setter TargetName="StatusText" Property="Text" Value="Failed" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <StackPanel VerticalAlignment="Center" Margin="32,0"
+                                Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE8F2;" FontSize="36" Foreground="{StaticResource OutlineVariant}" />
+                        <TextBlock Text="No recordings yet" Style="{StaticResource TitleText}" HorizontalAlignment="Center" Margin="0,12,0,4" />
+                        <TextBlock Text="Press the red button to record, or import an audio file."
+                                   Style="{StaticResource SecondaryText}" TextAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+        </Border>
+
+        <!-- ================= Content ================= -->
+        <Grid Grid.Column="1" Margin="28,22,28,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Model download card -->
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,18" Background="{StaticResource TertiaryContainer}"
+                    BorderThickness="0"
+                    Visibility="{Binding IsModelInstalled, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE896;" FontSize="26" VerticalAlignment="Top"
+                               Foreground="{StaticResource OnTertiaryContainer}" />
+                    <StackPanel Grid.Column="1" Margin="16,0">
+                        <TextBlock Text="{Binding DownloadTitle}" Style="{StaticResource TitleText}"
+                                   Foreground="{StaticResource OnTertiaryContainer}" />
+                        <TextBlock Style="{StaticResource SecondaryText}" Foreground="{StaticResource OnTertiaryContainer}" Margin="0,4,0,0">
+                            <Run Text="{Binding SelectedModel.Description, Mode=OneWay}" />
+                            <Run Text="A one-time download of" />
+                            <Run Text="{Binding ModelSizeText, Mode=OneWay}" /><Run Text=". After that, everything works offline. You can choose another engine below the recording." />
+                        </TextBlock>
+                        <DockPanel Margin="0,12,0,0"
+                                   Visibility="{Binding IsDownloadingModel, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock DockPanel.Dock="Right" Margin="12,0,0,0" FontWeight="SemiBold"
+                                       Foreground="{StaticResource OnTertiaryContainer}"
+                                       Text="{Binding ModelDownloadProgress, Converter={StaticResource Percent}}" />
+                            <ProgressBar Style="{StaticResource SlimProgress}" Value="{Binding ModelDownloadProgress, Mode=OneWay}" />
+                        </DockPanel>
+                    </StackPanel>
+                    <Grid Grid.Column="2" VerticalAlignment="Center">
+                        <Button Style="{StaticResource FilledButton}" Tag="&#xE896;" Content="Download"
+                                Command="{Binding DownloadModelCommand}"
+                                Visibility="{Binding IsDownloadingModel, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                        <Button Style="{StaticResource OutlinedButton}" Tag="&#xE769;" Content="Pause"
+                                Command="{Binding CancelModelDownloadCommand}"
+                                Visibility="{Binding IsDownloadingModel, Converter={StaticResource BoolToVisibility}}" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- Nothing selected -->
+            <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380"
+                        Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                <Border Width="88" Height="88" CornerRadius="44" Background="{StaticResource PrimaryContainer}">
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE720;" FontSize="38" Foreground="{StaticResource Primary}" />
+                </Border>
+                <TextBlock Text="Record or import Latvian speech" Style="{StaticResource Headline}" FontSize="20"
+                           HorizontalAlignment="Center" Margin="0,20,0,6" />
+                <TextBlock Style="{StaticResource SecondaryText}" TextAlignment="Center" FontSize="14"
+                           Text="Recordings stay on this computer. Transcription runs offline — nothing is uploaded." />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                    <Button Style="{StaticResource RecordButtonStyle}" Tag="&#xE720;" Content="Record"
+                            Command="{Binding StartRecordingCommand}" />
+                    <Button Style="{StaticResource OutlinedButton}" Tag="&#xE896;" Content="Import audio or video" Margin="10,0,0,0"
+                            Command="{Binding ImportCommand}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Selected recording -->
+            <Grid Grid.Row="1" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <Grid Margin="0,0,0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <DockPanel Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Tag="&#xE70F;" Margin="4,0,0,0"
+                                    ToolTip="Rename (F2)" Command="{Binding StartRenameCommand}" />
+                            <TextBlock Text="{Binding SelectedRecording.Title}" Style="{StaticResource Headline}"
+                                       VerticalAlignment="Center" MouseLeftButtonDown="OnTitleClick" />
+                        </DockPanel>
+                        <DockPanel Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Cancel"
+                                    Command="{Binding CancelRenameCommand}" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource FilledButton}" Content="Save" Margin="8,0,4,0"
+                                    Command="{Binding CommitRenameCommand}" />
+                            <TextBox x:Name="RenameBox" Style="{StaticResource FieldTextBox}" FontSize="18"
+                                     Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}"
+                                     IsVisibleChanged="OnRenameBoxVisibleChanged">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding CommitRenameCommand}" />
+                                    <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0">
+                            <Run Text="{Binding SelectedRecording.DateText, Mode=OneWay}" />
+                            <Run Text="  ·  " />
+                            <Run Text="{Binding SelectedRecording.DurationText, Mode=OneWay}" />
+                            <Run Text="  ·  " />
+                            <Run Text="{Binding SelectedRecording.AudioInfo, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                        <Button Style="{StaticResource OutlinedButton}" Tag="&#xE72D;" Content="Share audio"
+                                ToolTip="Copy the audio file so you can paste it into Teams, Outlook or a folder"
+                                Command="{Binding CopyAudioCommand}"
+                                IsEnabled="{Binding SelectedRecording.HasAudio}" />
+                        <Button x:Name="MoreButton" Style="{StaticResource IconButton}" Tag="&#xE712;" Margin="6,0,0,0"
+                                ToolTip="More actions" Click="OnMoreClick">
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Save audio as…" Command="{Binding SaveAudioAsCommand}"
+                                              IsEnabled="{Binding SelectedRecording.HasAudio}">
+                                        <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" Text="&#xE74E;" /></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Copy audio file" Command="{Binding CopyAudioCommand}"
+                                              IsEnabled="{Binding SelectedRecording.HasAudio}">
+                                        <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" Text="&#xE8C8;" /></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Show in folder" Command="{Binding ShowAudioInFolderCommand}"
+                                              IsEnabled="{Binding SelectedRecording.HasAudio}">
+                                        <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" Text="&#xE838;" /></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Rename" Command="{Binding StartRenameCommand}" InputGestureText="F2">
+                                        <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" Text="&#xE8AC;" /></MenuItem.Icon>
+                                    </MenuItem>
+                                    <Separator />
+                                    <MenuItem Header="Delete audio only" Command="{Binding DeleteAudioCommand}"
+                                              IsEnabled="{Binding SelectedRecording.HasAudio}">
+                                        <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" /></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Delete recording" Command="{Binding DeleteRecordingCommand}"
+                                              Foreground="{StaticResource OnErrorContainer}">
+                                        <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" /></MenuItem.Icon>
+                                    </MenuItem>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Player -->
+                <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="16" Margin="0,0,0,16">
+                    <Grid>
+                        <Grid Visibility="{Binding SelectedRecording.HasAudio, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button Width="52" Height="52" Padding="0" FontSize="20"
+                                    Command="{Binding TogglePlayCommand}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Grid>
+                                            <Ellipse Fill="{TemplateBinding Background}" />
+                                            <TextBlock x:Name="Glyph" Style="{StaticResource Icon}" Text="&#xE768;"
+                                                       FontSize="20" Foreground="White" />
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                <Setter TargetName="Glyph" Property="Text" Value="&#xE769;" />
+                                            </DataTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FilledButton}">
+                                        <Setter Property="ToolTip" Value="Play" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                <Setter Property="ToolTip" Value="Pause" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,4,0">
+                                <Button Style="{StaticResource IconButton}" Tag="&#xED3C;" ToolTip="Back 5 seconds"
+                                        Command="{Binding SkipCommand}" CommandParameter="-5" />
+                                <Button Style="{StaticResource IconButton}" Tag="&#xED3D;" ToolTip="Forward 5 seconds"
+                                        Command="{Binding SkipCommand}" CommandParameter="5" />
+                            </StackPanel>
+                            <controls:WaveformControl Grid.Column="2" Height="56" Margin="8,0"
+                                                      Levels="{Binding WaveformLevels}"
+                                                      Progress="{Binding PlaybackProgress}"
+                                                      PlayedBrush="{StaticResource Primary}"
+                                                      RemainingBrush="{StaticResource WaveRemaining}"
+                                                      SeekCommand="{Binding SeekCommand}"
+                                                      ToolTip="Click or drag to jump to a position" />
+                            <TextBlock Grid.Column="3" VerticalAlignment="Center" Margin="8,0,4,0" FontSize="14"
+                                       Foreground="{StaticResource OnSurface}" FontFamily="Segoe UI Variable Text, Segoe UI">
+                                <Run Text="{Binding PlaybackPositionText, Mode=OneWay}" FontWeight="SemiBold" />
+                                <Run Text="/" Foreground="{StaticResource Outline}" />
+                                <Run Text="{Binding PlayerDurationText, Mode=OneWay}" Foreground="{StaticResource OnSurfaceVariant}" />
+                            </TextBlock>
+                        </Grid>
+                        <DockPanel Visibility="{Binding SelectedRecording.HasAudio, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE74F;" FontSize="20" Foreground="{StaticResource Outline}" />
+                            <TextBlock Margin="12,0,0,0" Style="{StaticResource SecondaryText}" VerticalAlignment="Center"
+                                       Text="The audio was deleted. The transcript is kept." />
+                        </DockPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Transcript -->
+                <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Transcript toolbar -->
+                        <DockPanel Margin="20,14,12,8">
+                            <!-- Viewing -->
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding SelectedRecording.HasTranscript}" Value="True" />
+                                                    <Condition Binding="{Binding SelectedRecording.IsTranscribing}" Value="False" />
+                                                    <Condition Binding="{Binding IsEditing}" Value="False" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Button Command="{Binding ReadAloudCommand}" Padding="12,8">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource TextButton}">
+                                            <Setter Property="Tag" Value="&#xE767;" />
+                                            <Setter Property="Content" Value="Read aloud" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSpeaking}" Value="True">
+                                                    <Setter Property="Tag" Value="&#xE71A;" />
+                                                    <Setter Property="Content" Value="Stop reading" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <Button Style="{StaticResource IconButton}" Tag="&#xE8C8;" ToolTip="Copy text"
+                                        Command="{Binding CopyTranscriptCommand}" />
+                                <Button Style="{StaticResource IconButton}" Tag="&#xE70F;" ToolTip="Edit text"
+                                        Command="{Binding EditTranscriptCommand}" />
+                                <Button Style="{StaticResource IconButton}" Tag="&#xE749;" ToolTip="Print or save as PDF"
+                                        Command="{Binding PrintTranscriptCommand}" />
+                                <Button Style="{StaticResource TonalButton}" Tag="&#xEDE1;" Content="Export" Margin="6,0,0,0"
+                                        ToolTip="Save as Word (.docx) or text (.txt)"
+                                        Command="{Binding ExportTranscriptCommand}" />
+                            </StackPanel>
+                            <!-- Editing -->
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                        Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+                                <Button Style="{StaticResource TextButton}" Content="Cancel" Command="{Binding CancelEditCommand}" />
+                                <Button Style="{StaticResource FilledButton}" Tag="&#xE74E;" Content="Save" Margin="6,0,0,0"
+                                        Command="{Binding SaveTranscriptCommand}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Transcript" Style="{StaticResource TitleText}" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource Chip}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                        Visibility="{Binding SelectedRecording.HasTranscript, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding SelectedRecording.WordCount, StringFormat='{}{0} words'}" />
+                                </Border>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- Transcribing -->
+                        <Grid Grid.Row="1" Margin="20,4,20,20"
+                              Visibility="{Binding SelectedRecording.IsTranscribing, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border Background="{StaticResource SurfaceContainerLow}" CornerRadius="14" Padding="18,14">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource OutlinedButton}" Tag="&#xE711;"
+                                                Content="Stop" Command="{Binding CancelTranscriptionCommand}"
+                                                ToolTip="Stop transcribing. You can start again at any time." />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding SelectedRecording.StageText}" Style="{StaticResource TitleText}" FontSize="15" />
+                                            <TextBlock Style="{StaticResource SecondaryText}" Margin="0,2,0,0">
+                                                <Run Text="{Binding SelectedRecording.ProgressText, Mode=OneWay}" FontWeight="SemiBold" />
+                                                <Run Text="  ·  elapsed" />
+                                                <Run Text="{Binding SelectedRecording.Elapsed, Mode=OneWay, Converter={StaticResource TimeText}}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <ProgressBar Style="{StaticResource SlimProgress}" Margin="0,12,0,0"
+                                                 Value="{Binding SelectedRecording.Progress, Mode=OneWay}"
+                                                 IsIndeterminate="{Binding SelectedRecording.IsProgressIndeterminate}" />
+                                </StackPanel>
+                            </Border>
+                            <ScrollViewer Grid.Row="1" Margin="0,16,0,0" VerticalScrollBarVisibility="Auto">
+                                <TextBlock Text="{Binding SelectedRecording.PartialText}" Style="{StaticResource BodyText}"
+                                           FontSize="15" LineHeight="24" Foreground="{StaticResource OnSurfaceVariant}" />
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- Editing -->
+                        <TextBox Grid.Row="1" Margin="20,4,20,20" Style="{StaticResource FieldTextBox}"
+                                 AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                                 VerticalScrollBarVisibility="Auto" FontSize="15"
+                                 Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                                 IsVisibleChanged="OnEditorVisibleChanged" />
+
+                        <!-- Transcript text -->
+                        <Grid Grid.Row="1">
+                            <Grid.Style>
+                                <Style TargetType="Grid">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedRecording.HasTranscript}" Value="True" />
+                                                <Condition Binding="{Binding SelectedRecording.IsTranscribing}" Value="False" />
+                                                <Condition Binding="{Binding IsEditing}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Grid.Style>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBox Style="{StaticResource ReadOnlyText}" Margin="20,4,20,8"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Text="{Binding SelectedRecording.Transcript, Mode=OneWay}" />
+                            <Border Grid.Row="1" BorderBrush="{StaticResource CardBorder}" BorderThickness="0,1,0,0" Padding="12,8">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Tag="&#xE72C;"
+                                            Content="Transcribe again" Command="{Binding TranscribeCommand}"
+                                            IsEnabled="{Binding CanTranscribe}"
+                                            ToolTip="Run the selected speech engine again on this audio" />
+                                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource EngineBox}" Margin="0,0,6,0" />
+                                    <TextBlock Style="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                               TextTrimming="CharacterEllipsis"
+                                               Text="{Binding SelectedRecording.TranscribedInfo}" />
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Not transcribed -->
+                        <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Margin="20">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedRecording.HasTranscript}" Value="False" />
+                                                <Condition Binding="{Binding SelectedRecording.IsTranscribing}" Value="False" />
+                                                <Condition Binding="{Binding IsEditing}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8A5;" FontSize="34" Foreground="{StaticResource OutlineVariant}" />
+                            <TextBlock Text="Not transcribed yet" Style="{StaticResource TitleText}" HorizontalAlignment="Center" Margin="0,12,0,4" />
+                            <TextBlock Style="{StaticResource SecondaryText}" TextAlignment="Center"
+                                       Text="Transcription runs on this computer and may take a while for long recordings. You can stop it at any time." />
+                            <Border Background="{StaticResource ErrorContainer}" CornerRadius="10" Padding="12,8" Margin="0,12,0,0"
+                                    Visibility="{Binding SelectedRecording.Error, Converter={StaticResource NullToVisibility}}">
+                                <TextBlock Text="{Binding SelectedRecording.Error}" Style="{StaticResource BodyText}" FontSize="13"
+                                           Foreground="{StaticResource OnErrorContainer}" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
+                                <TextBlock Text="Engine" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <ComboBox Style="{StaticResource EngineBox}" />
+                            </StackPanel>
+                            <Button Style="{StaticResource FilledButton}" Tag="&#xE8A5;" Content="Transcribe" Margin="0,14,0,0"
+                                    HorizontalAlignment="Center" Padding="28,11" FontSize="15"
+                                    Command="{Binding TranscribeCommand}" IsEnabled="{Binding CanTranscribe}" />
+                            <TextBlock Style="{StaticResource SecondaryText}" TextAlignment="Center" Margin="0,10,0,0" FontSize="12"
+                                       Text="Another recording is being transcribed. Please wait for it to finish."
+                                       Visibility="{Binding IsJobRunning, Converter={StaticResource BoolToVisibility}}" />
+                            <TextBlock Style="{StaticResource SecondaryText}" TextAlignment="Center" Margin="0,10,0,0" FontSize="12"
+                                       Text="Download this engine (card above) to transcribe."
+                                       Visibility="{Binding IsModelInstalled, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Drop overlay -->
+        <Border x:Name="DropOverlay" Grid.ColumnSpan="2" Background="#E69E3039" Visibility="Collapsed" IsHitTestVisible="False">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE896;" FontSize="56" Foreground="White" />
+                <TextBlock Text="Drop audio or video files to import" FontSize="22" FontWeight="SemiBold" Foreground="White" Margin="0,16,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- Toast -->
+        <Border Grid.ColumnSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,28"
+                Background="{StaticResource InverseSurface}" CornerRadius="12" Padding="18,10,8,10" MaxWidth="620"
+                Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.25" />
+            </Border.Effect>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Tag="&#xE711;" Width="30" Height="30"
+                        FontSize="12" Foreground="{StaticResource InverseOnSurface}" Margin="12,0,0,0"
+                        Command="{Binding DismissToastCommand}" />
+                <TextBlock Text="{Binding ToastText}" Foreground="{StaticResource InverseOnSurface}" FontSize="14"
+                           TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

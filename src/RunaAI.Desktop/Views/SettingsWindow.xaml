@@ -1,0 +1,92 @@
+<Window x:Class="RunaAI.Desktop.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings" Width="620" Height="720" MinWidth="520" MinHeight="480"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="CanResizeWithGrip"
+        Background="{StaticResource Background}" FontFamily="Segoe UI">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource Card}" BorderBrush="{StaticResource CardBorder}"
+                BorderThickness="0,1,0,0" Padding="20,12">
+            <Button Style="{StaticResource FilledButton}" Content="Done" HorizontalAlignment="Right" Padding="24,9"
+                    IsDefault="True" IsCancel="True" Click="OnDoneClick" />
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,20,24,24">
+                <TextBlock Text="Settings" Style="{StaticResource Headline}" Margin="0,0,0,16" />
+
+                <!-- Engine -->
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Processor" Style="{StaticResource TitleText}" />
+                        <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,10"
+                                   Text="Choose what runs the Whisper engines. CPU works on every computer. A GPU can be faster on computers with a capable graphics card. Parakeet always runs on the CPU." />
+                        <RadioButton x:Name="CpuOption" GroupName="Processor" Checked="OnEngineChanged">
+                            <StackPanel>
+                                <TextBlock Text="CPU (recommended)" FontWeight="SemiBold" />
+                                <TextBlock x:Name="CpuInfo" Style="{StaticResource SecondaryText}" FontSize="12" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="GpuOption" GroupName="Processor" Checked="OnEngineChanged" Margin="0,8,0,0">
+                            <StackPanel>
+                                <TextBlock Text="GPU (Vulkan)" FontWeight="SemiBold" />
+                                <TextBlock x:Name="GpuInfo" Style="{StaticResource SecondaryText}" FontSize="12" />
+                            </StackPanel>
+                        </RadioButton>
+                        <Border Background="{StaticResource SurfaceContainerLow}" CornerRadius="10" Padding="12,8" Margin="0,12,0,0">
+                            <TextBlock x:Name="EngineInUse" Style="{StaticResource SecondaryText}" />
+                        </Border>
+                        <Border x:Name="RestartPanel" Background="{StaticResource TertiaryContainer}" CornerRadius="10"
+                                Padding="12,8" Margin="0,10,0,0" Visibility="Collapsed">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource FilledButton}" Content="Restart now"
+                                        Padding="14,7" Click="OnRestartClick" />
+                                <TextBlock Text="Restart RunaAI to switch the processor." VerticalAlignment="Center"
+                                           Foreground="{StaticResource OnTertiaryContainer}" TextWrapping="Wrap" />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Microphone -->
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Microphone" Style="{StaticResource TitleText}" />
+                        <ComboBox x:Name="MicrophoneBox" Margin="0,10,0,0" Padding="10,7" FontSize="14"
+                                  DisplayMemberPath="Name" SelectionChanged="OnMicrophoneChanged" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Speech engines -->
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Speech engines" Style="{StaticResource TitleText}" />
+                        <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0"
+                                   Text="Free, offline models that understand Latvian. Each is downloaded once. Pick the one used for new transcriptions; you can also switch next to the Transcribe button." />
+                        <StackPanel x:Name="EnginesPanel" Margin="0,6,0,0" />
+                        <WrapPanel Margin="0,12,0,0">
+                            <Button Style="{StaticResource OutlinedButton}" Tag="&#xE838;" Content="Open data folder"
+                                    Click="OnOpenFolderClick" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Read aloud -->
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Read aloud" Style="{StaticResource TitleText}" />
+                        <TextBlock x:Name="VoiceStatus" Style="{StaticResource SecondaryText}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Privacy -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Privacy" Style="{StaticResource TitleText}" />
+                        <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0"
+                                   Text="RunaAI is free and works fully offline. Audio and transcripts are stored only on this computer and are never uploaded. The internet is used only to download speech engines." />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

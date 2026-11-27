@@ -1,0 +1,16 @@
+## .NET build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.vscode/
+*.binlog
+
+## Speech models and user data never belong in the repository
+*.bin
+*.onnx
+*.gguf
+*.db
+*.db-shm
+*.db-wal
