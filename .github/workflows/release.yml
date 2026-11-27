@@ -1,0 +1,67 @@
+name: Build Windows installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Validate release version
+        id: version
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ($env:TAG -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+            throw 'Tag must have the form v1.2.3.'
+          }
+          $version = $env:TAG.Substring(1)
+          foreach ($part in $version.Split('.')) {
+            if ([decimal]$part -gt 65535) { throw 'Each version component must be at most 65535.' }
+          }
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Publish self-contained application
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          dotnet publish src\RunaAI.Desktop -c Release -r win-x64 --self-contained `
+            -p:Version=$env:VERSION -o artifacts\publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build installer
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" installer\RunaAI.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Create checksum and draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $installer = "artifacts\installer\RunaAI-Setup-$env:VERSION-win-x64.exe"
+          $checksum = "$installer.sha256"
+          $hash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant()
+          "$hash  $([IO.Path]::GetFileName($installer))" | Set-Content -Encoding ascii $checksum
+          gh release create $env:TAG $installer $checksum --verify-tag --draft --generate-notes `
+            --title "RunaAI Desktop $env:VERSION" `
+            --notes "This installer is unsigned and Windows may display a security warning."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

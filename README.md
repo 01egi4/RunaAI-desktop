@@ -76,6 +76,42 @@ Then run `publish\RunaAI.exe`.
 
 `nuget.config` limits package restore to nuget.org.
 
+## Windows installer releases
+
+The GitHub Actions workflow builds a self-contained, 64-bit Windows installer
+and creates a **draft** release. The installer installs for the current user
+without administrator rights, adds a Start menu shortcut and can be removed
+from Windows Settings. Uninstalling leaves recordings, transcripts, settings
+and downloaded models in `%LOCALAPPDATA%\RunaAI`.
+
+To prepare a release after committing and pushing your changes:
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Use a new tag in the form `vMAJOR.MINOR.PATCH` for each release. After the
+workflow finishes, review the draft in GitHub's Releases page and publish it
+manually. The installer and its SHA-256 checksum are attached to the draft.
+The repository is currently private, so releases are only accessible to people
+with repository access.
+
+**The installer and app are currently unsigned.** Windows SmartScreen or
+other security software may warn users. The checksum detects accidental
+changes but is not a code signature. A self-signed certificate does not
+establish trust for the public. Free signing through
+[SignPath Foundation](https://signpath.org/terms) requires an eligible
+open-source project, an existing release, application and approval; this
+project has not yet been approved. Signing is not configured in the workflow.
+
+To build the installer locally, install Inno Setup 6 and run:
+
+```powershell
+dotnet publish src\RunaAI.Desktop -c Release -r win-x64 --self-contained -p:Version=1.0.0 -o artifacts\publish
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 installer\RunaAI.iss
+```
+
 ## Where data is stored
 
 Everything lives in `%LOCALAPPDATA%\RunaAI`. To open it, use **Settings → Open data folder**.

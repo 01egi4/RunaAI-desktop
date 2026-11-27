@@ -6,6 +6,8 @@ obj/
 .vs/
 .vscode/
 *.binlog
+artifacts/
+publish/
 
 ## Speech models and user data never belong in the repository
 *.bin
