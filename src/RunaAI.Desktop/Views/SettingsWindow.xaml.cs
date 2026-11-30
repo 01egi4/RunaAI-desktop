@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using RunaAI.Desktop.Services;
@@ -39,6 +40,7 @@ public partial class SettingsWindow : Window
         MicrophoneBox.SelectedItem = microphones.FirstOrDefault(mic => mic.Device == settings.MicrophoneDevice) ?? microphones[0];
 
         RebuildEngines();
+        RebuildCloudProviders();
         _viewModel.ModelsChanged += RebuildEngines;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Closed += (_, _) =>
@@ -85,6 +87,11 @@ public partial class SettingsWindow : Window
         var installed = _viewModel.IsInstalled(model);
         var selected = _viewModel.SelectedModel == model;
         var downloadingThis = _viewModel.IsDownloadingModel && _viewModel.DownloadingModel == model;
+        var statusText = model.IsCloud
+            ? _viewModel.HasUnreadableApiKey(model) ? "Key needs replacement"
+                : installed ? "Configured"
+                : _viewModel.HasApiKey(model) ? "Resource endpoint needed" : "API key needed"
+            : downloadingThis ? "Downloading…" : installed ? "Downloaded" : "Not downloaded";
 
         var panel = new StackPanel();
         var header = new DockPanel();
@@ -101,7 +108,7 @@ public partial class SettingsWindow : Window
             Style = (Style)FindResource("SecondaryText"),
             VerticalAlignment = VerticalAlignment.Center,
             FontWeight = FontWeights.SemiBold,
-            Text = downloadingThis ? "Downloading…" : installed ? "Installed" : "Not downloaded",
+            Text = statusText,
         };
         DockPanel.SetDock(status, Dock.Right);
         header.Children.Add(status);
@@ -119,11 +126,22 @@ public partial class SettingsWindow : Window
             Style = (Style)FindResource("SecondaryText"),
             Margin = new Thickness(22, 2, 0, 0),
             FontSize = 12,
-            Text = $"By {model.Credit} · Licence {model.License} · {model.SizeText}" +
-                   (model.SupportsGpu ? "" : " · CPU only"),
+            Text = model.IsCloud
+                ? $"Provider model {model.ApiModelId} · {(model.IsStreaming ? "Streaming" : "File transcription")} · usage billed by provider"
+                : $"By {model.Credit} · Licence {model.License} · {model.SizeText}" +
+                  (model.SupportsGpu ? "" : " · CPU only"),
         });
 
-        if (downloadingThis)
+        if (model.IsCloud)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Style = (Style)FindResource("SecondaryText"),
+                Margin = new Thickness(22, 8, 0, 0),
+                Text = "Configure this provider's key in the Cloud provider API keys section below.",
+            });
+        }
+        else if (downloadingThis)
         {
             var bar = new ProgressBar { Style = (Style)FindResource("SlimProgress"), Margin = new Thickness(22, 10, 0, 0) };
             bar.SetBinding(System.Windows.Controls.Primitives.RangeBase.ValueProperty,
@@ -150,7 +168,7 @@ public partial class SettingsWindow : Window
         {
             actions.Children.Add(MakeButton("DangerTextButton", "\uE74D", "Delete", () => DeleteModel(model)));
         }
-        panel.Children.Add(actions);
+        if (!model.IsCloud) panel.Children.Add(actions);
 
         return new Border
         {
@@ -158,6 +176,160 @@ public partial class SettingsWindow : Window
             Margin = new Thickness(0, 8, 0, 0),
             CornerRadius = new CornerRadius(12),
             Background = (System.Windows.Media.Brush)FindResource(selected ? "SurfaceContainerLow" : "Card"),
+            BorderBrush = (System.Windows.Media.Brush)FindResource("CardBorder"),
+            BorderThickness = new Thickness(1),
+            Child = panel,
+        };
+    }
+
+    private void RebuildCloudProviders()
+    {
+        CloudProvidersPanel.Children.Clear();
+        foreach (var (providerId, name) in new[]
+                 {
+                     ("elevenlabs", "ElevenLabs"),
+                     ("microsoft", "Microsoft Azure"),
+                     ("gemini", "Google Gemini"),
+                     ("openai", "OpenAI"),
+                     ("assemblyai", "AssemblyAI"),
+                 })
+        {
+            CloudProvidersPanel.Children.Add(BuildProviderRow(providerId, name));
+        }
+    }
+
+    private Border BuildProviderRow(string providerId, string name)
+    {
+        var panel = new StackPanel();
+        var status = "Not configured";
+        try
+        {
+            if (_viewModel.Settings.HasApiKey(providerId)) status = "Key saved for this Windows user";
+        }
+        catch (InvalidDataException)
+        {
+            status = "Saved key unreadable — replace it";
+        }
+
+        var header = new DockPanel();
+        var statusText = new TextBlock
+        {
+            Text = status,
+            Style = (Style)FindResource("SecondaryText"),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        DockPanel.SetDock(statusText, Dock.Right);
+        header.Children.Add(statusText);
+        header.Children.Add(new TextBlock
+        {
+            Text = name,
+            FontWeight = FontWeights.SemiBold,
+            FontSize = 14,
+        });
+        panel.Children.Add(header);
+
+        var keyRow = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var keyActions = new StackPanel { Orientation = Orientation.Horizontal };
+        var keyBox = new PasswordBox
+        {
+            MinWidth = 160,
+            Padding = new Thickness(8, 5, 8, 5),
+            VerticalContentAlignment = VerticalAlignment.Center,
+            ToolTip = "Paste your provider API key. The value is not displayed after saving.",
+        };
+        var saveKey = MakeButton("OutlinedButton", "\uE74E", "Save key", () =>
+        {
+            if (string.IsNullOrWhiteSpace(keyBox.Password))
+            {
+                Dialogs.Error("Enter an API key first.");
+                return;
+            }
+            try
+            {
+                _viewModel.Settings.SetApiKey(providerId, keyBox.Password);
+                if (Save())
+                {
+                    keyBox.Clear();
+                    RebuildCloudProviders();
+                    _viewModel.RefreshEngineAvailability();
+                }
+            }
+            catch (CryptographicException exception)
+            {
+                Dialogs.Error("The API key could not be protected by Windows DPAPI.\n\n" + exception.Message);
+            }
+        });
+        var clearKey = MakeButton("DangerTextButton", "\uE74D", "Remove", () =>
+        {
+            if (!Dialogs.Confirm($"Remove the saved {name} API key?", "Remove API key")) return;
+            _viewModel.Settings.SetApiKey(providerId, "");
+            if (Save())
+            {
+                RebuildCloudProviders();
+                _viewModel.RefreshEngineAvailability();
+            }
+        });
+        keyActions.Children.Add(saveKey);
+        keyActions.Children.Add(clearKey);
+        DockPanel.SetDock(keyActions, Dock.Right);
+        keyRow.Children.Add(keyActions);
+        keyRow.Children.Add(keyBox);
+        panel.Children.Add(keyRow);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Enter a new key to replace the saved one; the current key cannot be viewed.",
+            Style = (Style)FindResource("SecondaryText"),
+            FontSize = 12,
+            Margin = new Thickness(0, 4, 0, 0),
+        });
+
+        if (providerId == "microsoft")
+        {
+            var speechEndpoint = new TextBox
+            {
+                Text = _viewModel.Settings.MicrosoftSpeechEndpoint,
+                Margin = new Thickness(0, 8, 0, 0),
+                Padding = new Thickness(8, 5, 8, 5),
+                ToolTip = "Azure Speech resource endpoint for MAI batch, e.g. https://resource.cognitiveservices.azure.com",
+            };
+            var endpoint = new TextBox
+            {
+                Text = _viewModel.Settings.MicrosoftVoiceLiveEndpoint,
+                Margin = new Thickness(0, 6, 0, 0),
+                Padding = new Thickness(8, 5, 8, 5),
+                ToolTip = "Azure Voice Live HTTPS resource endpoint for streaming, e.g. https://resource.services.ai.azure.com",
+            };
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Azure Speech API endpoint (batch transcription)",
+                Style = (Style)FindResource("SecondaryText"),
+                FontSize = 12,
+                Margin = new Thickness(0, 10, 0, 0),
+            });
+            panel.Children.Add(speechEndpoint);
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Azure Voice Live endpoint (streaming transcription)",
+                Style = (Style)FindResource("SecondaryText"),
+                FontSize = 12,
+                Margin = new Thickness(0, 8, 0, 0),
+            });
+            panel.Children.Add(endpoint);
+            panel.Children.Add(MakeButton("OutlinedButton", "\uE74E", "Save Azure settings", () =>
+            {
+                _viewModel.Settings.MicrosoftSpeechEndpoint = speechEndpoint.Text.Trim().TrimEnd('/');
+                _viewModel.Settings.MicrosoftVoiceLiveEndpoint = endpoint.Text.Trim().TrimEnd('/');
+                if (Save()) _viewModel.RefreshEngineAvailability();
+            }));
+        }
+
+        return new Border
+        {
+            Padding = new Thickness(12, 10, 12, 10),
+            Margin = new Thickness(0, 8, 0, 0),
+            CornerRadius = new CornerRadius(12),
+            Background = (System.Windows.Media.Brush)FindResource("SurfaceContainerLow"),
             BorderBrush = (System.Windows.Media.Brush)FindResource("CardBorder"),
             BorderThickness = new Thickness(1),
             Child = panel,
@@ -196,15 +368,17 @@ public partial class SettingsWindow : Window
         Save();
     }
 
-    private void Save()
+    private bool Save()
     {
         try
         {
             _viewModel.Settings.Save();
+            return true;
         }
         catch (IOException exception)
         {
             Dialogs.Error("Settings could not be saved.\n\n" + exception.Message);
+            return false;
         }
     }
 

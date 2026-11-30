@@ -10,12 +10,13 @@ public enum TranscriptionStage
 {
     PreparingAudio,
     LoadingModel,
+    WaitingForProvider,
     Transcribing,
 }
 
 public sealed record TranscriptionProgress(TranscriptionStage Stage, double Fraction, string PartialText);
 
-public sealed record TranscriptionResult(string Text, double MsPerAudioSecond);
+public sealed record TranscriptionResult(string Text, double MsPerAudioSecond, string? Warning = null);
 
 /// <summary>Runs one transcription at a time with whichever offline engine the chosen model needs.</summary>
 public sealed class Transcriber : IDisposable
@@ -52,6 +53,10 @@ public sealed class Transcriber : IDisposable
         Action<TranscriptionProgress> report,
         CancellationToken cancellationToken)
     {
+        if (model.IsCloud)
+        {
+            throw new InvalidOperationException("Cloud engines must be run through CloudTranscriber.");
+        }
         await _lock.WaitAsync(cancellationToken);
         try
         {
@@ -61,7 +66,8 @@ public sealed class Transcriber : IDisposable
             return model.Kind switch
             {
                 EngineKind.Parakeet => await RunParakeetAsync(samples, model, report, cancellationToken),
-                _ => await RunWhisperAsync(samples, model, useGpu && model.SupportsGpu, estimatedMsPerAudioSecond, report, cancellationToken),
+                EngineKind.Whisper => await RunWhisperAsync(samples, model, useGpu && model.SupportsGpu, estimatedMsPerAudioSecond, report, cancellationToken),
+                _ => throw new NotSupportedException($"{model.ShortName} is not a local transcription engine."),
             };
         }
         finally

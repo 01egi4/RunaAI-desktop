@@ -34,6 +34,7 @@ public sealed class ModelManager
     }
 
     public bool IsInstalled(SpeechModel model) =>
+        model.Files.Count > 0 &&
         model.Files.All(file => new FileInfo(PathOf(model, file.Name)) is { Exists: true } info && info.Length == file.Size);
 
     /// <summary>Reports overall progress in 0..1.</summary>

@@ -4,11 +4,21 @@ public enum EngineKind
 {
     Whisper,
     Parakeet,
+    ElevenLabsBatch,
+    ElevenLabsLive,
+    MicrosoftMaiBatch,
+    MicrosoftMaiLive,
+    GeminiBatch,
+    GeminiLive,
+    OpenAiBatch,
+    OpenAiLive,
+    OpenAiWhisper,
+    AssemblyAiBatch,
 }
 
 public sealed record ModelFile(string Name, string Url, long Size, string Sha256);
 
-/// <summary>A free, offline speech model that can transcribe Latvian.</summary>
+/// <summary>A local speech model or a selectable cloud transcription endpoint.</summary>
 public sealed record SpeechModel(
     string Id,
     EngineKind Kind,
@@ -20,13 +30,28 @@ public sealed record SpeechModel(
     bool SupportsGpu,
     double DefaultCpuMsPerAudioSecond,
     double DefaultGpuMsPerAudioSecond,
-    IReadOnlyList<ModelFile> Files)
+    IReadOnlyList<ModelFile> Files,
+    string? ProviderId = null,
+    string? ApiModelId = null)
 {
     public long TotalSize => Files.Sum(file => file.Size);
 
-    public string SizeText => FormatSize(TotalSize);
+    public string SizeText => IsCloud ? "API" : FormatSize(TotalSize);
 
     public override string ToString() => ShortName;
+
+    public bool IsCloud => ProviderId is not null;
+    public bool IsStreaming => Kind is EngineKind.ElevenLabsLive or EngineKind.MicrosoftMaiLive or
+        EngineKind.GeminiLive or EngineKind.OpenAiLive;
+    public string ProviderName => ProviderId switch
+    {
+        "elevenlabs" => "ElevenLabs",
+        "microsoft" => "Microsoft Azure",
+        "gemini" => "Google Gemini",
+        "openai" => "OpenAI",
+        "assemblyai" => "AssemblyAI",
+        _ => "local",
+    };
 
     private static string FormatSize(long bytes) =>
         bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : $"{bytes / (double)(1L << 20):0} MB";
@@ -103,7 +128,78 @@ public static class SpeechModels
                 "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"),
         ]);
 
-    public static IReadOnlyList<SpeechModel> All { get; } = [WhisperLatvianLarge, WhisperLatvianSmall, Parakeet];
+    private static SpeechModel Cloud(
+        string id, EngineKind kind, string name, string shortName, string description, string providerId, string apiModelId) =>
+        new(id, kind, name, shortName, description, providerId switch
+        {
+            "elevenlabs" => "ElevenLabs",
+            "microsoft" => "Microsoft",
+            "gemini" => "Google",
+            "openai" => "OpenAI",
+            "assemblyai" => "AssemblyAI",
+            _ => providerId,
+        }, "Provider terms", false, 0, 0, [],
+            ProviderId: providerId, ApiModelId: apiModelId);
+
+    public static readonly SpeechModel ElevenLabsBatch = Cloud(
+        "elevenlabs-scribe-v3", EngineKind.ElevenLabsBatch, "ElevenLabs Scribe v3", "Scribe v3",
+        "Cloud batch transcription. The recording is uploaded to ElevenLabs; provider usage charges may apply.",
+        "elevenlabs", "scribe_v3");
+
+    public static readonly SpeechModel ElevenLabsLive = Cloud(
+        "elevenlabs-scribe-v3-live", EngineKind.ElevenLabsLive, "ElevenLabs Scribe v3 Live", "Scribe v3 Live",
+        "Cloud streaming transcription. Saved audio is streamed to ElevenLabs in real time; provider usage charges may apply.",
+        "elevenlabs", "scribe_v3_live");
+
+    public static readonly SpeechModel MicrosoftMaiBatch = Cloud(
+        "microsoft-mai-transcribe-2", EngineKind.MicrosoftMaiBatch, "Microsoft MAI-Transcribe-2", "MAI-Transcribe-2",
+        "Cloud batch transcription. Requires an Azure Speech resource endpoint; provider usage charges may apply.",
+        "microsoft", "MAI-Transcribe-2");
+
+    public static readonly SpeechModel MicrosoftMaiLive = Cloud(
+        "microsoft-mai-transcribe-2-live", EngineKind.MicrosoftMaiLive, "Microsoft MAI-Transcribe-2 Streaming", "MAI-Transcribe-2 Live",
+        "Cloud streaming transcription. Requires a Voice Live resource and a supported region; provider usage charges may apply.",
+        "microsoft", "mai-transcribe-2-streaming");
+
+    public static readonly SpeechModel GeminiBatch = Cloud(
+        "gemini-3.5-transcribe", EngineKind.GeminiBatch, "Gemini 3.5 Transcribe", "Gemini 3.5",
+        "Cloud batch transcription. Audio is sent to Google; provider usage charges and data terms apply.",
+        "gemini", "gemini-3.5-transcribe");
+
+    public static readonly SpeechModel GeminiLive = Cloud(
+        "gemini-3.5-transcribe-live", EngineKind.GeminiLive, "Gemini 3.5 Transcribe Live", "Gemini Live",
+        "Cloud streaming transcription. Saved audio is streamed to Google in real time; provider usage charges and data terms apply.",
+        "gemini", "gemini-3.5-transcribe-live");
+
+    public static readonly SpeechModel OpenAiBatch = Cloud(
+        "openai-gpt-transcribe", EngineKind.OpenAiBatch, "OpenAI GPT Transcribe", "GPT Transcribe",
+        "Cloud batch transcription. Audio is uploaded to OpenAI; provider usage charges may apply.",
+        "openai", "gpt-transcribe");
+
+    public static readonly SpeechModel OpenAiWhisper = Cloud(
+        "openai-whisper-1", EngineKind.OpenAiWhisper, "OpenAI Whisper-1 (legacy)", "Whisper-1 (cloud)",
+        "Legacy cloud transcription endpoint, scheduled for retirement. This is not a separate hosted Whisper Large v3 endpoint; use GPT Transcribe for new setups.",
+        "openai", "whisper-1");
+
+    public static readonly SpeechModel OpenAiLive = Cloud(
+        "openai-gpt-live-transcribe", EngineKind.OpenAiLive, "OpenAI GPT Live Transcribe", "GPT Live",
+        "Cloud streaming transcription. Saved audio is streamed to OpenAI in real time; provider usage charges may apply.",
+        "openai", "gpt-live-transcribe");
+
+    public static readonly SpeechModel AssemblyAiBatch = Cloud(
+        "assemblyai-universal-2", EngineKind.AssemblyAiBatch, "AssemblyAI Universal-2", "Universal-2",
+        "Cloud batch transcription. Latvian is supported for prerecorded audio; streaming Latvian is not offered.",
+        "assemblyai", "universal-2");
+
+    public static IReadOnlyList<SpeechModel> All { get; } =
+    [
+        WhisperLatvianLarge, WhisperLatvianSmall, Parakeet,
+        ElevenLabsBatch, ElevenLabsLive,
+        MicrosoftMaiBatch, MicrosoftMaiLive,
+        GeminiBatch, GeminiLive,
+        OpenAiBatch, OpenAiWhisper, OpenAiLive,
+        AssemblyAiBatch,
+    ];
 
     public static SpeechModel? Find(string? id) => All.FirstOrDefault(model => model.Id == id);
 

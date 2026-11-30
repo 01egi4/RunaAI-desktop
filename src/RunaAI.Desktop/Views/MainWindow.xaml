@@ -241,7 +241,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Model download card -->
+            <!-- Selected engine setup card -->
             <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,18" Background="{StaticResource TertiaryContainer}"
                     BorderThickness="0"
                     Visibility="{Binding IsModelInstalled, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
@@ -256,11 +256,10 @@
                     <StackPanel Grid.Column="1" Margin="16,0">
                         <TextBlock Text="{Binding DownloadTitle}" Style="{StaticResource TitleText}"
                                    Foreground="{StaticResource OnTertiaryContainer}" />
-                        <TextBlock Style="{StaticResource SecondaryText}" Foreground="{StaticResource OnTertiaryContainer}" Margin="0,4,0,0">
-                            <Run Text="{Binding SelectedModel.Description, Mode=OneWay}" />
-                            <Run Text="A one-time download of" />
-                            <Run Text="{Binding ModelSizeText, Mode=OneWay}" /><Run Text=". After that, everything works offline. You can choose another engine below the recording." />
-                        </TextBlock>
+                        <TextBlock Text="{Binding SelectedModel.Description}" Style="{StaticResource SecondaryText}"
+                                   Foreground="{StaticResource OnTertiaryContainer}" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding EngineSetupText}" Style="{StaticResource SecondaryText}"
+                                   Foreground="{StaticResource OnTertiaryContainer}" Margin="0,4,0,0" />
                         <DockPanel Margin="0,12,0,0"
                                    Visibility="{Binding IsDownloadingModel, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock DockPanel.Dock="Right" Margin="12,0,0,0" FontWeight="SemiBold"
@@ -272,10 +271,13 @@
                     <Grid Grid.Column="2" VerticalAlignment="Center">
                         <Button Style="{StaticResource FilledButton}" Tag="&#xE896;" Content="Download"
                                 Command="{Binding DownloadModelCommand}"
-                                Visibility="{Binding IsDownloadingModel, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                                Visibility="{Binding ShowModelDownloadButton, Converter={StaticResource BoolToVisibility}}" />
+                        <Button Style="{StaticResource FilledButton}" Tag="&#xE713;" Content="Configure"
+                                Click="OnSettingsClick"
+                                Visibility="{Binding IsSelectedCloudEngine, Converter={StaticResource BoolToVisibility}}" />
                         <Button Style="{StaticResource OutlinedButton}" Tag="&#xE769;" Content="Pause"
                                 Command="{Binding CancelModelDownloadCommand}"
-                                Visibility="{Binding IsDownloadingModel, Converter={StaticResource BoolToVisibility}}" />
+                                Visibility="{Binding ShowModelPauseButton, Converter={StaticResource BoolToVisibility}}" />
                     </Grid>
                 </Grid>
             </Border>
@@ -289,7 +291,7 @@
                 <TextBlock Text="Record or import Latvian speech" Style="{StaticResource Headline}" FontSize="20"
                            HorizontalAlignment="Center" Margin="0,20,0,6" />
                 <TextBlock Style="{StaticResource SecondaryText}" TextAlignment="Center" FontSize="14"
-                           Text="Recordings stay on this computer. Transcription runs offline — nothing is uploaded." />
+                           Text="Recordings stay on this computer. Local transcription is offline; cloud engines upload audio only when selected and confirmed." />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
                     <Button Style="{StaticResource RecordButtonStyle}" Tag="&#xE720;" Content="Record"
                             Command="{Binding StartRecordingCommand}" />
@@ -612,7 +614,7 @@
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE8A5;" FontSize="34" Foreground="{StaticResource OutlineVariant}" />
                             <TextBlock Text="Not transcribed yet" Style="{StaticResource TitleText}" HorizontalAlignment="Center" Margin="0,12,0,4" />
                             <TextBlock Style="{StaticResource SecondaryText}" TextAlignment="Center"
-                                       Text="Transcription runs on this computer and may take a while for long recordings. You can stop it at any time." />
+                                       Text="Transcription may take a while for long recordings. You can stop it at any time." />
                             <Border Background="{StaticResource ErrorContainer}" CornerRadius="10" Padding="12,8" Margin="0,12,0,0"
                                     Visibility="{Binding SelectedRecording.Error, Converter={StaticResource NullToVisibility}}">
                                 <TextBlock Text="{Binding SelectedRecording.Error}" Style="{StaticResource BodyText}" FontSize="13"
@@ -629,7 +631,7 @@
                                        Text="Another recording is being transcribed. Please wait for it to finish."
                                        Visibility="{Binding IsJobRunning, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock Style="{StaticResource SecondaryText}" TextAlignment="Center" Margin="0,10,0,0" FontSize="12"
-                                       Text="Download this engine (card above) to transcribe."
+                                       Text="{Binding MissingEngineText}"
                                        Visibility="{Binding IsModelInstalled, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                         </StackPanel>
                     </Grid>

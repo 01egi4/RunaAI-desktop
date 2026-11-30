@@ -61,12 +61,22 @@
                     <StackPanel>
                         <TextBlock Text="Speech engines" Style="{StaticResource TitleText}" />
                         <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0"
-                                   Text="Free, offline models that understand Latvian. Each is downloaded once. Pick the one used for new transcriptions; you can also switch next to the Transcribe button." />
+                                   Text="Choose a local engine or a cloud provider for Latvian transcription. Local models are free and work offline; cloud use requires your own API key and may incur provider charges." />
                         <StackPanel x:Name="EnginesPanel" Margin="0,6,0,0" />
                         <WrapPanel Margin="0,12,0,0">
                             <Button Style="{StaticResource OutlinedButton}" Tag="&#xE838;" Content="Open data folder"
                                     Click="OnOpenFolderClick" />
                         </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Cloud provider credentials -->
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Cloud provider API keys" Style="{StaticResource TitleText}" />
+                        <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,4"
+                                   Text="Keys are encrypted with Windows DPAPI for this Windows account. RunaAI does not provide keys or pay provider bills. Cloud transcription uploads the selected recording only after you confirm each request. Gemini uploads are deleted after use; if deletion fails, a warning is shown." />
+                        <StackPanel x:Name="CloudProvidersPanel" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
 
@@ -83,7 +93,7 @@
                     <StackPanel>
                         <TextBlock Text="Privacy" Style="{StaticResource TitleText}" />
                         <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0"
-                                   Text="RunaAI is free and works fully offline. Audio and transcripts are stored only on this computer and are never uploaded. The internet is used only to download speech engines." />
+                                   Text="RunaAI is free to use. Local engines keep audio on this computer and work offline. If you choose a cloud engine, the selected audio and API key are sent directly from this app to that provider and are handled under its privacy, retention and billing terms. RunaAI servers do not receive your key or recordings." />
                     </StackPanel>
                 </Border>
             </StackPanel>

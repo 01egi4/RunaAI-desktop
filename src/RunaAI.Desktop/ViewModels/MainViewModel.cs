@@ -20,6 +20,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly RecordingRepository _repository;
     private readonly ModelManager _models = new();
     private readonly Transcriber _transcriber = new();
+    private readonly CloudTranscriber _cloudTranscriber = new();
     private readonly AudioRecorder _recorder = new();
     private readonly Dispatcher _dispatcher = Application.Current.Dispatcher;
     private readonly DispatcherTimer _recordingTimer;
@@ -52,7 +53,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Recordings.CollectionChanged += OnRecordingsChanged;
         RecordingsView = CollectionViewSource.GetDefaultView(Recordings);
         RecordingsView.Filter = MatchesSearch;
-        IsModelInstalled = _models.IsInstalled(SelectedModel);
+        IsModelInstalled = IsInstalled(SelectedModel);
 
         _recordingTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Normal,
             (_, _) => RecordingTimeText = RecordingItemViewModel.FormatTime(_recorder.Elapsed), _dispatcher);
@@ -168,25 +169,90 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<SpeechModel> Engines => SpeechModels.All;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ModelSizeText), nameof(DownloadTitle))]
+    [NotifyPropertyChangedFor(nameof(ModelSizeText), nameof(DownloadTitle), nameof(EngineSetupText),
+        nameof(MissingEngineText), nameof(IsSelectedCloudEngine), nameof(ShowModelDownloadButton),
+        nameof(ShowModelPauseButton))]
     private SpeechModel _selectedModel;
 
     partial void OnSelectedModelChanged(SpeechModel value)
     {
-        IsModelInstalled = _models.IsInstalled(value);
+        IsModelInstalled = IsInstalled(value);
         if (Settings.SelectedModelId == value.Id) return;
         Settings.SelectedModelId = value.Id;
         try { Settings.Save(); } catch (IOException) { }
     }
 
-    public bool IsInstalled(SpeechModel model) => _models.IsInstalled(model);
+    public bool IsInstalled(SpeechModel model)
+    {
+        if (!model.IsCloud) return _models.IsInstalled(model);
+        try
+        {
+            if (!Settings.HasApiKey(model.ProviderId!)) return false;
+        }
+        catch (InvalidDataException) { return false; }
+
+        return model.Kind switch
+        {
+            EngineKind.MicrosoftMaiBatch => IsHttpsEndpoint(Settings.MicrosoftSpeechEndpoint),
+            EngineKind.MicrosoftMaiLive => IsHttpsEndpoint(Settings.MicrosoftVoiceLiveEndpoint),
+            _ => true,
+        };
+    }
+
+    public bool HasApiKey(SpeechModel model)
+    {
+        if (model.ProviderId is not { } providerId) return false;
+        try { return Settings.HasApiKey(providerId); }
+        catch (InvalidDataException) { return false; }
+    }
+
+    public bool HasUnreadableApiKey(SpeechModel model)
+    {
+        if (model.ProviderId is not { } providerId || !Settings.ProtectedApiKeys.ContainsKey(providerId)) return false;
+        try { _ = Settings.GetApiKey(providerId); return false; }
+        catch (InvalidDataException) { return true; }
+    }
+
+    public bool IsSelectedCloudEngine => SelectedModel.IsCloud;
+    public bool ShowModelDownloadButton => !IsSelectedCloudEngine && !IsDownloadingModel;
+    public bool ShowModelPauseButton => !IsSelectedCloudEngine && IsDownloadingModel;
+
+    public string EngineSetupText => SelectedModel.IsCloud
+        ? $"Use your own {SelectedModel.ProviderName} account. Transcription uploads this recording to that provider and may incur charges."
+        : $"A one-time download of {ModelSizeText}. After that, this engine works offline.";
+
+    public string MissingEngineText => SelectedModel.IsCloud
+        ? HasUnreadableApiKey(SelectedModel)
+            ? $"Replace the unreadable {SelectedModel.ProviderName} key in Settings."
+            : SelectedModel.ProviderId == "microsoft" && HasApiKey(SelectedModel) &&
+              !IsHttpsEndpoint(SelectedModel.Kind == EngineKind.MicrosoftMaiBatch
+                  ? Settings.MicrosoftSpeechEndpoint
+                  : Settings.MicrosoftVoiceLiveEndpoint)
+                ? "Set the matching Azure resource endpoint in Settings."
+            : $"Add your {SelectedModel.ProviderName} API key in Settings to use this engine."
+        : "Download this engine (card above) to transcribe.";
+
+    public void RefreshEngineAvailability()
+    {
+        IsModelInstalled = IsInstalled(SelectedModel);
+        OnPropertyChanged(nameof(MissingEngineText));
+        ModelsChanged?.Invoke();
+    }
+
+    private static bool IsHttpsEndpoint(string value) =>
+        Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) &&
+        uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort &&
+        string.IsNullOrEmpty(uri.UserInfo) && string.IsNullOrEmpty(uri.Query) &&
+        string.IsNullOrEmpty(uri.Fragment) && uri.AbsolutePath is "" or "/" &&
+        (uri.Host.EndsWith(".cognitiveservices.azure.com", StringComparison.OrdinalIgnoreCase) ||
+         uri.Host.EndsWith(".services.ai.azure.com", StringComparison.OrdinalIgnoreCase));
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanTranscribe))]
     private bool _isModelInstalled;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DownloadTitle))]
+    [NotifyPropertyChangedFor(nameof(DownloadTitle), nameof(ShowModelDownloadButton), nameof(ShowModelPauseButton))]
     private bool _isDownloadingModel;
 
     [ObservableProperty]
@@ -200,7 +266,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string DownloadTitle => IsDownloadingModel && _downloadingModel is { } downloading
         ? $"Downloading {downloading.ShortName}"
-        : $"Download {SelectedModel.ShortName}";
+        : SelectedModel.IsCloud ? $"Configure {SelectedModel.ProviderName}" : $"Download {SelectedModel.ShortName}";
 
     public event Action? ModelsChanged;
 
@@ -209,6 +275,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task DownloadAsync(SpeechModel model)
     {
+        if (model.IsCloud) return;
         if (IsDownloadingModel) return;
         _downloadingModel = model;
         ModelDownloadProgress = 0;
@@ -234,7 +301,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _downloadingModel = null;
             _modelCancellation.Dispose();
             _modelCancellation = null;
-            IsModelInstalled = _models.IsInstalled(SelectedModel);
+            IsModelInstalled = IsInstalled(SelectedModel);
             ModelsChanged?.Invoke();
         }
     }
@@ -245,10 +312,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Removes a model from disk and memory. Returns false if it is in use.</summary>
     public bool DeleteModel(SpeechModel model)
     {
-        if (IsJobRunning || IsDownloadingModel) return false;
+        if (model.IsCloud || IsJobRunning || IsDownloadingModel) return false;
         _transcriber.Unload();
         _models.Delete(model);
-        IsModelInstalled = _models.IsInstalled(SelectedModel);
+        IsModelInstalled = IsInstalled(SelectedModel);
         ModelsChanged?.Invoke();
         return true;
     }
@@ -551,7 +618,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (item?.AudioPath is not { } audioPath) return;
         if (!IsModelInstalled)
         {
-            ShowToast($"Download {SelectedModel.ShortName} first.");
+            ShowToast(MissingEngineText);
             return;
         }
         if (_activeJob != null)
@@ -563,6 +630,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 "Transcribe this recording again? The current transcript, including your edits, will be replaced.",
                 "Transcribe again")) return;
 
+        if (SelectedModel.IsCloud && !Dialogs.Confirm(
+                $"This uploads a copy of this recording to {SelectedModel.ProviderName} for transcription. " +
+                "The provider may charge your account and will process the audio under its own terms. " +
+                "Your API key is sent to the provider with the audio; RunaAI servers do not receive either. Continue?",
+                "Use cloud transcription")) return;
+
         var cancellation = _jobCancellation = new CancellationTokenSource();
         _activeJob = item;
         _jobStopwatch = Stopwatch.StartNew();
@@ -571,7 +644,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         item.Progress = 0;
         item.Elapsed = TimeSpan.Zero;
         item.IsProgressIndeterminate = true;
-        item.StageText = "Preparing audio…";
+        item.StageText = SelectedModel.IsCloud
+            ? SelectedModel.IsStreaming ? "Connecting to cloud provider…" : "Uploading audio to cloud provider…"
+            : "Preparing audio…";
         item.IsTranscribing = true;
         if (SelectedRecording == item) IsEditing = false;
         RefreshJobState();
@@ -582,17 +657,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var estimate = Settings.SpeedEstimate(model, useGpu);
         try
         {
-            var result = await _transcriber.TranscribeAsync(
-                audioPath, model, useGpu, estimate,
-                progress => _dispatcher.BeginInvoke(() => ApplyProgress(item, progress)),
-                cancellation.Token);
+            Action<TranscriptionProgress> onProgress =
+                progress => _dispatcher.BeginInvoke(() => ApplyProgress(item, progress));
+            var result = model.IsCloud
+                ? await _cloudTranscriber.TranscribeAsync(audioPath, model, Settings, onProgress, cancellation.Token)
+                : await _transcriber.TranscribeAsync(audioPath, model, useGpu, estimate, onProgress, cancellation.Token);
 
             var now = DateTimeOffset.Now;
             _repository.UpdateTranscript(item.Id, result.Text, now, model.Id);
             item.Transcript = result.Text;
             item.TranscribedAt = now.LocalDateTime;
             item.EngineId = model.Id;
-            RememberSpeed(model, useGpu, result.MsPerAudioSecond);
+            if (!model.IsCloud) RememberSpeed(model, useGpu, result.MsPerAudioSecond);
             if (result.Text.Length == 0)
             {
                 item.Error = "No speech was recognised in this recording.";
@@ -602,6 +678,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 ShowToast($"\"{item.Title}\" transcribed in {RecordingItemViewModel.FormatTime(_jobStopwatch.Elapsed)}.");
             }
+            if (result.Warning is not null) Dialogs.Error(result.Warning, "Cloud file cleanup");
         }
         catch (OperationCanceledException)
         {
@@ -632,6 +709,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             TranscriptionStage.PreparingAudio => "Preparing audio…",
             TranscriptionStage.LoadingModel => "Loading the speech model…",
+            TranscriptionStage.WaitingForProvider => "Waiting for cloud provider…",
             _ => "Transcribing…",
         };
         item.Progress = Math.Max(item.Progress, progress.Fraction);

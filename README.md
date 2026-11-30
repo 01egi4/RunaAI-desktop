@@ -1,8 +1,8 @@
 # RunaAI Desktop
 
-Free, fully offline Latvian speech-to-text for Windows. It is the desktop companion of the RunaAI Android app.
+Free Latvian speech-to-text for Windows, with free local engines and optional cloud providers. It is the desktop companion of the RunaAI Android app.
 
-Record from the microphone, or import audio or video files. Transcription runs on your own computer, so no audio ever leaves it. There are no accounts, subscriptions or cloud services.
+Record from the microphone, or import audio or video files. Local transcription stays on your computer and works offline. If you choose a cloud engine, the selected audio is sent directly to that provider using your API key; provider usage may cost money.
 
 ## Features
 
@@ -16,6 +16,9 @@ Record from the microphone, or import audio or video files. Transcription runs o
   - The progress bar shows elapsed time, and a Cancel button stops the job at any moment.
   - You can run the transcription again with a different engine.
   - Each transcript shows which engine produced it.
+- **Optional cloud transcription** with your own provider API key and billing account. RunaAI asks before each cloud transcription.
+  - Keys are protected with Windows DPAPI for the current Windows user.
+  - Streaming engines stream the saved recording to the provider after you click Transcribe; the microphone is not sent to a cloud provider during recording.
 - **Edit, copy, print/PDF, and export** to Word (.docx) or text (.txt).
 - **Read aloud** using a Latvian Windows voice, if one is installed.
 - **Manage recordings:**
@@ -24,9 +27,9 @@ Record from the microphone, or import audio or video files. Transcription runs o
   - Share the audio file.
 - **CPU by default.** Whisper engines can optionally use a Vulkan GPU (Settings → Processor).
 
-## Speech engines
+## Free offline speech engines
 
-All engines are free, open models that run offline. Pick one in **Settings → Speech engines**, or use the drop-down next to the **Transcribe** button. Each engine is downloaded once, and every file is verified against its SHA-256 hash.
+Pick an engine in **Settings → Speech engines**, or use the drop-down next to the **Transcribe** button. Each local engine is downloaded once, and every file is verified against its SHA-256 hash.
 
 | Engine | Size | Speed* | Accuracy | Licence | Credit |
 |---|---|---|---|---|---|
@@ -43,9 +46,21 @@ How each engine runs:
   - [Silero VAD](https://github.com/snakers4/silero-vad) (MIT) splits the audio into phrases.
   - This gives real progress, and Cancel takes effect between phrases.
 
-### Why not other options?
+## Optional cloud providers
 
-- **LLMs / audio LLMs** such as Voxtral, Phi-4-multimodal and Qwen-Audio do not support Latvian speech. Cloud LLMs would break the "free and offline" promise.
+Cloud models are optional and are not needed to use RunaAI's free offline engines. Configure your own key in **Settings → Cloud provider API keys**. The app sends requests directly to the provider; each cloud transcription requires confirmation, and the provider bills your account under its own pricing and terms. Check each provider's Latvian support, availability, privacy and retention policies before sending sensitive recordings.
+
+| Provider | Available engines | Notes |
+|---|---|---|
+| **ElevenLabs** | Scribe v3 file transcription; Scribe v3 Live | Latvian-capable file and streaming endpoints. |
+| **Microsoft Azure** | MAI-Transcribe-2 file transcription; MAI-Transcribe-2 Streaming | Requires your Azure Speech/Voice Live resource endpoints. Streaming is preview and only available in some regions. |
+| **Google Gemini** | Gemini 3.5 Transcribe; Gemini 3.5 Transcribe Live | Latvian transcription through the Gemini API. RunaAI deletes the temporary Files API upload after transcription; if deletion fails, it displays a warning. Google states uploaded files are otherwise retained for up to 48 hours. |
+| **OpenAI** | GPT Transcribe; GPT Live Transcribe; Whisper-1 (legacy) | OpenAI's hosted `whisper-1` endpoint is scheduled for retirement on February 26, 2027. OpenAI does not offer a separate hosted Whisper Large v3 endpoint; the offline Latvian-fine-tuned Large model remains available. |
+| **AssemblyAI** | Universal-2 file transcription | Latvian is available for prerecorded audio; Latvian streaming is not offered. |
+
+### Why not other local options?
+
+- No free local LLM currently provides a reliable Latvian speech-to-text engine suitable for this app. Cloud services are available as optional, user-paid engines above.
 - **Vosk** has no Latvian model.
 - **Meta MMS** supports Latvian, but its licence (CC-BY-NC) forbids commercial use.
 - **NVIDIA Canary-1B v2** supports Latvian, but it has no packaged runtime that works with this app yet.
@@ -121,6 +136,8 @@ Everything lives in `%LOCALAPPDATA%\RunaAI`. To open it, use **Settings → Open
 | `recordings\` | Audio files (M4A, or the original compressed format for imports) |
 | `models\<engine>\` | Downloaded speech engines |
 | `runaai.db` | Titles, transcripts and dates (SQLite) |
-| `settings.json` | Preferences and measured transcription speeds |
+| `settings.json` | Preferences, measured speeds, provider endpoints and DPAPI-encrypted API keys |
+
+The app does not upload data to a RunaAI server. When a cloud engine is selected and confirmed, the provider receives the audio and API key directly from the app. Local engines never upload audio.
 
 To remove everything, delete that folder.
