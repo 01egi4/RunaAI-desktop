@@ -102,8 +102,8 @@ and downloaded models in `%LOCALAPPDATA%\RunaAI`.
 To prepare a release after committing and pushing your changes:
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 Use a new tag in the form `vMAJOR.MINOR.PATCH` for each release. After the
@@ -123,8 +123,8 @@ project has not yet been approved. Signing is not configured in the workflow.
 To build the installer locally, install Inno Setup 6 and run:
 
 ```powershell
-dotnet publish src\RunaAI.Desktop -c Release -r win-x64 --self-contained -p:Version=1.0.0 -o artifacts\publish
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 installer\RunaAI.iss
+dotnet publish src\RunaAI.Desktop -c Release -r win-x64 --self-contained -p:Version=1.1.0 -o artifacts\publish
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.1.0 installer\RunaAI.iss
 ```
 
 ## Where data is stored
