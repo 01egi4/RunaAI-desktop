@@ -33,14 +33,16 @@ Pick an engine in **Settings → Speech engines**, or use the drop-down next to 
 
 | Engine | Size | Speed* | Accuracy | Licence | Credit |
 |---|---|---|---|---|---|
-| **Whisper Large v3 · Latvian** (default) | 848 MB | ~1.2 s per audio second | Best | Apache-2.0 | [AI Lab IMCS, University of Latvia](https://huggingface.co/AiLab-IMCS-UL/whisper-large-v3-lv-late-cv19) |
+| **TinyASR · Latvian** (default for new installations) | ~37 MiB download | CPU, estimated until measured | Published Latvian FLEURS WER 6.8%, Common Voice 17 WER 6.2%; not directly compared with custom Whisper | Apache-2.0 | [Telegram / dkaraush](https://huggingface.co/TelegramMessenger/TinyASR) |
+| **Whisper Large v3 · Latvian** | 848 MB | ~1.2 s per audio second | High accuracy | Apache-2.0 | [AI Lab IMCS, University of Latvia](https://huggingface.co/AiLab-IMCS-UL/whisper-large-v3-lv-late-cv19) |
 | **Whisper Small · Latvian** | 465 MB | ~0.65 s per audio second | Good; can skip or repeat words | Apache-2.0 | [Raivis Dejus](https://huggingface.co/RaivisDejus/whisper-small-lv) |
 | **NVIDIA Parakeet TDT 0.6B v3** | 640 MB | ~0.2 s per audio second | Draft quality for Latvian | CC-BY-4.0 | [NVIDIA](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) |
 
-\* Measured on CPU with an Intel Core Ultra 7 165H. The app learns your computer's speed and uses it for progress estimates.
+\* Existing Whisper and Parakeet speeds measured on CPU with an Intel Core Ultra 7 165H. The app learns your computer's speed and uses it for progress estimates.
 
 How each engine runs:
 
+- **TinyASR** runs via its [native C API](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84), with a pinned Lithuanian/Latvian INT4 pack (recognition explicitly uses Latvian) and Silero VAD. Audio remains entirely local. Existing selected engines and downloaded models are unchanged; new installs default to TinyASR.
 - **Whisper engines** run through [whisper.cpp](https://github.com/ggml-org/whisper.cpp) using [Whisper.net](https://github.com/sandrohanea/whisper.net).
 - **Parakeet** runs through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
   - [Silero VAD](https://github.com/snakers4/silero-vad) (MIT) splits the audio into phrases.
@@ -70,12 +72,12 @@ Cloud models are optional and are not needed to use RunaAI's free offline engine
 
 - Windows 10 or 11, 64-bit.
 - 8 GB RAM recommended (Whisper Large needs about 1.5 GB while transcribing).
-- About 2 GB free disk space for all three engines.
+- About 2 GB free disk space for all four engines.
 - Optional: a GPU with a Vulkan driver.
 
 ## Build and run
 
-You need the .NET 10 SDK; the version is pinned in `global.json`.
+You need the .NET 10 SDK (pinned in `global.json`), Rust stable MSVC and the Visual Studio C++ Build Tools. Build TinyASR with `./scripts/build-tinyasr.ps1`. Copy the DLL and notices from artifacts/tinyasr to the app output folder before running TinyASR.
 
 ```powershell
 dotnet run --project src\RunaAI.Desktop
@@ -94,7 +96,7 @@ Then run `publish\RunaAI.exe`.
 ## Windows installer releases
 
 The GitHub Actions workflow builds a self-contained, 64-bit Windows installer
-and creates a **draft** release. The installer installs for the current user
+and publishes a release after the Latvian smoke test and installer build succeed. The installer installs for the current user
 without administrator rights, adds a Start menu shortcut and can be removed
 from Windows Settings. Uninstalling leaves recordings, transcripts, settings
 and downloaded models in `%LOCALAPPDATA%\RunaAI`.
@@ -102,15 +104,11 @@ and downloaded models in `%LOCALAPPDATA%\RunaAI`.
 To prepare a release after committing and pushing your changes:
 
 ```powershell
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
-Use a new tag in the form `vMAJOR.MINOR.PATCH` for each release. After the
-workflow finishes, review the draft in GitHub's Releases page and publish it
-manually. The installer and its SHA-256 checksum are attached to the draft.
-The repository is currently private, so releases are only accessible to people
-with repository access.
+Use a new tag in the form `vMAJOR.MINOR.PATCH` for each release. A main-branch version bump also triggers the release workflow, which creates the tag and publishes once the tests pass. Do not separately push a tag for a release already triggered by a version bump. The installer and SHA-256 checksum are attached to the published release.
 
 **The installer and app are currently unsigned.** Windows SmartScreen or
 other security software may warn users. The checksum detects accidental
@@ -123,8 +121,10 @@ project has not yet been approved. Signing is not configured in the workflow.
 To build the installer locally, install Inno Setup 6 and run:
 
 ```powershell
-dotnet publish src\RunaAI.Desktop -c Release -r win-x64 --self-contained -p:Version=1.1.0 -o artifacts\publish
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.1.0 installer\RunaAI.iss
+./scripts/build-tinyasr.ps1
+dotnet publish src\RunaAI.Desktop -c Release -r win-x64 --self-contained -p:Version=1.2.0 -o artifacts\publish
+Copy-Item artifacts/tinyasr/* artifacts/publish/
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.2.0 installer\RunaAI.iss
 ```
 
 ## Where data is stored

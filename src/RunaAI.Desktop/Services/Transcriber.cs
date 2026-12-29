@@ -65,6 +65,7 @@ public sealed class Transcriber : IDisposable
             report(new TranscriptionProgress(TranscriptionStage.LoadingModel, 0, ""));
             return model.Kind switch
             {
+                EngineKind.TinyAsr => await TinyAsrTranscriber.RunAsync(samples, model, report, cancellationToken),
                 EngineKind.Parakeet => await RunParakeetAsync(samples, model, report, cancellationToken),
                 EngineKind.Whisper => await RunWhisperAsync(samples, model, useGpu && model.SupportsGpu, estimatedMsPerAudioSecond, report, cancellationToken),
                 _ => throw new NotSupportedException($"{model.ShortName} is not a local transcription engine."),

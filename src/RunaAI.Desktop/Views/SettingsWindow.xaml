@@ -19,7 +19,7 @@
                     <StackPanel>
                         <TextBlock Text="Processor" Style="{StaticResource TitleText}" />
                         <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,10"
-                                   Text="Choose what runs the Whisper engines. CPU works on every computer. A GPU can be faster on computers with a capable graphics card. Parakeet always runs on the CPU." />
+                                   Text="Choose what runs the Whisper engines. CPU works on every computer. A GPU can be faster on computers with a capable graphics card. TinyASR and Parakeet always run on the CPU." />
                         <RadioButton x:Name="CpuOption" GroupName="Processor" Checked="OnEngineChanged">
                             <StackPanel>
                                 <TextBlock Text="CPU (recommended)" FontWeight="SemiBold" />

@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - 'v*'
+    branches: [main]
+    paths:
+      - 'src/RunaAI.Desktop/RunaAI.Desktop.csproj'
+      - '.github/workflows/release.yml'
 
 permissions:
   contents: write
@@ -24,6 +28,10 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          if ($env:GITHUB_REF_TYPE -eq 'branch') {
+            [xml]$project = Get-Content src/RunaAI.Desktop/RunaAI.Desktop.csproj
+            $env:TAG = 'v' + $project.Project.PropertyGroup.Version
+          }
           if ($env:TAG -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
             throw 'Tag must have the form v1.2.3.'
           }
@@ -32,7 +40,18 @@ jobs:
             if ([decimal]$part -gt 65535) { throw 'Each version component must be at most 65535.' }
           }
           "value=$version" >> $env:GITHUB_OUTPUT
+          "tag=$env:TAG" >> $env:GITHUB_OUTPUT
 
+      - name: Build pinned TinyASR native runtime
+        shell: pwsh
+        run: |
+          rustup show
+          ./scripts/build-tinyasr.ps1
+      - name: Test actual Latvian recognition
+        shell: pwsh
+        run: |
+          dotnet run --project tests/TinyAsrSmoke -c Release -- tests/TinyAsrSmoke/latvian.wav artifacts/tinyasr/tinyasr.dll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish self-contained application
         shell: pwsh
         env:
@@ -42,6 +61,12 @@ jobs:
             -p:Version=$env:VERSION -o artifacts\publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Include TinyASR runtime and notices
+        shell: pwsh
+        run: |
+          Copy-Item artifacts/tinyasr/* artifacts/publish/
+          if (!(Test-Path artifacts/publish/tinyasr.dll)) { throw 'Missing runtime' }
+
       - name: Build installer
         shell: pwsh
         env:
@@ -50,18 +75,19 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" installer\RunaAI.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Create checksum and draft release
+      - name: Create checksum and publish release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.value }}
         run: |
           $installer = "artifacts\installer\RunaAI-Setup-$env:VERSION-win-x64.exe"
           $checksum = "$installer.sha256"
           $hash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant()
           "$hash  $([IO.Path]::GetFileName($installer))" | Set-Content -Encoding ascii $checksum
-          gh release create $env:TAG $installer $checksum --verify-tag --draft --generate-notes `
+          $tagArgs = if ($env:GITHUB_REF_TYPE -eq 'tag') { @('--verify-tag') } else { @('--target', $env:GITHUB_SHA) }
+          gh release create $env:TAG $installer $checksum @tagArgs --generate-notes `
             --title "RunaAI Desktop $env:VERSION" `
             --notes "This installer is unsigned and Windows may display a security warning."
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

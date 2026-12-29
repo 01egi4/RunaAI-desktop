@@ -14,6 +14,7 @@ public enum EngineKind
     OpenAiLive,
     OpenAiWhisper,
     AssemblyAiBatch,
+    TinyAsr,
 }
 
 public sealed record ModelFile(string Name, string Url, long Size, string Sha256);
@@ -59,14 +60,28 @@ public sealed record SpeechModel(
 
 public static class SpeechModels
 {
-    public const string DefaultId = "whisper-lv-large";
+    public const string DefaultId = "tinyasr-lv";
+
+    private const string TinyAsrBase = "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/";
+
+    public static readonly SpeechModel TinyAsrLatvian = new(
+        DefaultId, EngineKind.TinyAsr, "TinyASR · Latvian (recommended)", "TinyASR (Latvian)",
+        "Fast, compact offline Latvian speech recognition, with punctuation. Runs on the CPU. Requires a one-time download.",
+        "Telegram / dkaraush (Silero VAD: MIT)", "Apache-2.0",
+        SupportsGpu: false, DefaultCpuMsPerAudioSecond: 100, DefaultGpuMsPerAudioSecond: 100,
+        [
+            new ModelFile("lt-lv.tzf.gz", TinyAsrBase + "lt-lv.tzf.gz", 36_807_639L,
+                "908d833e27a77289c20ff114b9567e45836d33eb7b79af037df649906b7d6991"),
+            new ModelFile("silero_vad.onnx.gz", TinyAsrBase + "silero_vad.onnx.gz", 1_936_861L,
+                "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"),
+        ]);
 
     public static readonly SpeechModel WhisperLatvianLarge = new(
-        DefaultId,
+        "whisper-lv-large",
         EngineKind.Whisper,
         "Whisper Large v3 · Latvian",
         "Whisper Large (Latvian)",
-        "Most accurate. Whisper Large v3 fine-tuned on Latvian speech. Slowest of the three.",
+        "Whisper Large v3 fine-tuned on Latvian speech. High-accuracy alternative; slower and larger.",
         "AI Lab IMCS, University of Latvia",
         "Apache-2.0",
         SupportsGpu: true,
@@ -107,7 +122,7 @@ public static class SpeechModels
         EngineKind.Parakeet,
         "NVIDIA Parakeet TDT 0.6B v3",
         "Parakeet v3",
-        "Fastest engine: multilingual NVIDIA model (25 European languages incl. Latvian) with punctuation. " +
+        "Fast multilingual NVIDIA model (25 European languages incl. Latvian) with punctuation. " +
         "Not fine-tuned for Latvian, so expect noticeably more spelling mistakes — good for quick drafts. Runs on the CPU.",
         "NVIDIA, packaged by the sherpa-onnx project",
         "CC-BY-4.0",
@@ -193,7 +208,7 @@ public static class SpeechModels
 
     public static IReadOnlyList<SpeechModel> All { get; } =
     [
-        WhisperLatvianLarge, WhisperLatvianSmall, Parakeet,
+        TinyAsrLatvian, WhisperLatvianLarge, WhisperLatvianSmall, Parakeet,
         ElevenLabsBatch, ElevenLabsLive,
         MicrosoftMaiBatch, MicrosoftMaiLive,
         GeminiBatch, GeminiLive,
@@ -203,5 +218,5 @@ public static class SpeechModels
 
     public static SpeechModel? Find(string? id) => All.FirstOrDefault(model => model.Id == id);
 
-    public static SpeechModel FindOrDefault(string? id) => Find(id) ?? WhisperLatvianLarge;
+    public static SpeechModel FindOrDefault(string? id) => Find(id) ?? TinyAsrLatvian;
 }
